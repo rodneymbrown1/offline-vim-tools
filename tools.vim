@@ -171,6 +171,51 @@ xnoremap <silent> K :m '<-2<CR>gv=gv
 " enough Shift-Tabs flatten a nested block, and Tab then indents from there.
 xnoremap <Tab> >gv
 xnoremap <S-Tab> <gv
+" H / L in visual mode move the selection one character left / right (they only
+" mean "top/bottom of screen" in normal mode). Linewise or multi-line selections
+" shift each line by one leading space (H stops at column 0); a selection inside
+" one line swaps the selected text with the character beside it.
+function! s:ShiftSel(dir) abort
+  let l:vm = visualmode()
+  let l:a = getpos("'<")
+  let l:b = getpos("'>")
+  if l:vm ==# 'v' && l:a[1] == l:b[1]
+    let l:line = getline(l:a[1])
+    let l:s = l:a[2]
+    let l:elen = len(matchstr(l:line, '.', l:b[2] - 1))
+    let l:e = l:b[2] + l:elen - 1
+    let l:sel = strpart(l:line, l:s - 1, l:e - l:s + 1)
+    if a:dir < 0
+      if l:s <= 1 | normal! gv
+        return | endif
+      let l:ch = matchstr(strpart(l:line, 0, l:s - 1), '.$')
+      let l:new = strpart(l:line, 0, l:s - 1 - len(l:ch)) . l:sel . l:ch . strpart(l:line, l:e)
+      let l:ns = l:s - len(l:ch)
+    else
+      let l:ch = matchstr(l:line, '.', l:e)
+      if l:ch ==# '' | normal! gv
+        return | endif
+      let l:new = strpart(l:line, 0, l:s - 1) . l:ch . l:sel . strpart(l:line, l:e + len(l:ch))
+      let l:ns = l:s + len(l:ch)
+    endif
+    call setline(l:a[1], l:new)
+    call cursor(l:a[1], l:ns)
+    let l:last = len(l:sel) - len(matchstr(l:sel, '.$'))
+    normal! v
+    call cursor(l:a[1], l:ns + l:last)
+    return
+  endif
+  for l:n in range(l:a[1], l:b[1])
+    if a:dir > 0
+      if getline(l:n) !=# '' | call setline(l:n, ' ' . getline(l:n)) | endif
+    elseif getline(l:n) =~# '^\s'
+      call setline(l:n, substitute(getline(l:n), '^\s', '', ''))
+    endif
+  endfor
+  normal! gv
+endfunction
+xnoremap <silent> H :<C-u>call <SID>ShiftSel(-1)<CR>
+xnoremap <silent> L :<C-u>call <SID>ShiftSel(1)<CR>
 " Ctrl-/ toggles comments on the line (normal) or selected lines (visual).
 " Terminals send Ctrl-/ as Ctrl-_, so map both.
 function! s:ToggleComment(first, last) abort
@@ -888,6 +933,55 @@ function! s:Tags() abort
   echo 'tags written: ' . fnamemodify(l:f, ':~')
 endfunction
 
+" ---------------------------------------------------------------------------
+"  C / C++ without a language server (tier 2: gcc + ctags)
+"    Tier 1 is vim/lsp.vim with clangd/ccls. When none is installed, C and C++
+"    buffers get: gcc -fsyntax-only errors in quickfix on every save, a tags
+"    file built once per session, and omni-completion from those tags.
+"    g:cvim_c_flags adds compiler flags (e.g. '-Iinclude -std=c11');
+"    g:cvim_c_lint = 0 turns the save-time check off.
+" ---------------------------------------------------------------------------
+let s:c_lang = {'c': ['gcc', 'c'], 'cpp': ['g++', 'c++']}
+
+function! s:CServer() abort
+  for l:n in ['clangd', 'ccls'] + map(copy(get(g:, 'cvim_lsp_servers', [])), 'v:val.cmd[0]')
+    if executable(l:n) | return 1 | endif
+  endfor
+  return 0
+endfunction
+
+function! s:CLint() abort
+  if !has_key(s:c_lang, &filetype) || &buftype !=# '' || expand('%') ==# '' | return | endif
+  let [l:cc, l:x] = s:c_lang[&filetype]
+  if !executable(l:cc) | return | endif
+  let l:flags = get(g:, 'cvim_c_flags', '')
+  let l:cf = findfile('compile_flags.txt', '.;')
+  if l:cf !=# '' && l:flags ==# ''
+    let l:flags = join(map(filter(readfile(l:cf), 'v:val !=# ""'), 'shellescape(v:val)'), ' ')
+  endif
+  let l:out = systemlist(l:cc . ' -fsyntax-only -Wall -Wextra -x ' . l:x . ' ' . l:flags . ' ' . shellescape(expand('%:p')) . ' 2>&1')
+  let l:save = &errorformat
+  set errorformat=%f:%l:%c:\ %trror:\ %m,%f:%l:%c:\ %tarning:\ %m,%f:%l:%c:\ note:\ %m,%f:%l:\ %trror:\ %m,%f:%l:\ %tarning:\ %m,%-G%.%#
+  call setqflist([], 'r', {'title': l:cc . ' -fsyntax-only', 'lines': l:out})
+  let &errorformat = l:save
+  if empty(filter(getqflist(), 'v:val.valid')) | cclose | else | botright cwindow 6 | wincmd p | endif
+endfunction
+
+function! s:CSetup() abort
+  if s:CServer() | return | endif
+  setlocal omnifunc=ccomplete#Complete
+  if executable('ctags') && !exists('s:c_tags_built')
+    let s:c_tags_built = 1
+    silent! call s:Tags()
+  endif
+endfunction
+
+augroup cvim_c_fallback
+  autocmd!
+  autocmd FileType c,cpp call s:CSetup()
+  autocmd BufWritePost *.c,*.cc,*.cpp,*.cxx,*.h,*.hpp if get(g:, 'cvim_c_lint', 1) && !s:CServer() | call s:CLint() | endif
+augroup END
+
 nnoremap <silent> gd :call <SID>GoDef()<CR>
 nnoremap <silent> gr :call <SID>Refs()<CR>
 nnoremap <silent> <leader>vrn :call <SID>Rename()<CR>
@@ -937,6 +1031,7 @@ function! s:Keys() abort
     \ '',
     \ 'CODE        gd definition  gr references   Space vrn rename everywhere (asks first)',
     \ '           :Tags build tags (universal-ctags)   Ctrl-t jump back',
+    \ '           C/C++ with no clangd/ccls: gcc errors in quickfix on save, tags built on open, Ctrl-Space completes',
     \ '           insert: Ctrl-n/p choose, Ctrl-y accept, Ctrl-Space complete',
     \ '           :SynInfo       highlight group under cursor',
     \ '           language server: starts by itself when installed (install.sh --no-lsp skips it); :LspKeys (menu as you type, Tab accepts)',
@@ -944,6 +1039,7 @@ function! s:Keys() abort
     \ 'EDITING     J/K (visual)   move selected lines     J  join, cursor stays',
     \ '           Ctrl-/         toggle comment (line, visual selection, or insert)',
     \ '           Tab/S-Tab      (visual) indent / dedent selection, stops at column 0',
+    \ '           H/L (visual)   move selection one char left / right (lines: shift by a space)',
     \ '           Ctrl-d/u, n/N  keep cursor centered     Space p (visual) paste, keep register',
     \ '           y, Space y/Y   copy to the desktop clipboard (OSC 52, works over ssh+tmux)',
     \ '           Space cb       copy as code block + path:lines  Space cp path:line  Space ca file',
