@@ -20,6 +20,12 @@ Needs a 256-color terminal (`echo $TERM` should say `xterm-256color` or similar)
     tmux source-file ~/.tmux.conf     # only if tmux is already running
     # 2. open vim. Type :Keys for the cheat sheet.
 
+With `./install.sh` instead, `vimrc` is pasted into `~/.vimrc` and the two optional
+modules stay separate: `tools.vim` and `vim/lsp.vim` are copied to `~/.vim/tools.vim`
+and `~/.vim/lsp.vim`, and `~/.vimrc` just `source`s them (skipped if a file is
+missing). Re-run `./install.sh` after a `git pull` to refresh the copies.
+`--no-tools` and `--no-lsp` leave a module out of `~/.vimrc`.
+
 ## `:btt` (back to terminal)
 
 In netrw, `:btt` suspends vim and your shell `cd`s to the directory you were browsing. Type `btv` (back to vim, an alias for `fg`) to return to the same vim. Bash gets the hook from `bashrc.sh`. For zsh, add this to `~/.zshrc`:
@@ -192,7 +198,9 @@ gnome-terminal, konsole). Treat those as best-effort and report what breaks.
 
 ## Optional: `tools.vim` (editing tools)
 
-A second, separate file: paste it **below** `vimrc` in `~/.vimrc`. Unlike the
+A second, separate file: `./install.sh` copies it to `~/.vim/tools.vim` and sources
+it from `~/.vimrc` (by hand: paste it **below** `vimrc` in `~/.vimrc`, or copy it
+to `~/.vim/tools.vim` and add `source ~/.vim/tools.vim`). Unlike the
 three files above it *does* change key mappings and runs `find`, `grep`, `git`,
 `ctags`, `chmod` when you ask (all arguments `shellescape()`d). Fuzzy picker,
 pinned files, undo tree, git status/diff/blame, tags navigation, and the
@@ -214,8 +222,11 @@ Go to definition / declaration / type / implementation, references, hover,
 signature help, completion, rename, code actions, format, outline, symbol
 search, and diagnostics (signs, underline, message on the cursor line).
 
-    ./install.sh                # appends vim/lsp.vim to ~/.vimrc after vimrc + tools.vim
-    ./install.sh --no-lsp       # leave it out
+    ./install.sh                # copies vim/lsp.vim to ~/.vim/lsp.vim; ~/.vimrc sources it after tools.vim
+    ./install.sh --no-lsp       # leave it out of ~/.vimrc (the copy in ~/.vim stays, unused)
+
+On a machine without `install.sh`, copy it to `~/.vim/lsp.vim` by hand and add
+`source ~/.vim/lsp.vim` below the other modules in `~/.vimrc`.
 
 It needs a language server **already installed** (`clangd`, `pyright-langserver`
 or `pylsp`, `gopls`, `rust-analyzer`, `typescript-language-server`,

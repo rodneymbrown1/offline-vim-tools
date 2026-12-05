@@ -2,7 +2,8 @@
 # compliant-vim installer. Run from any directory, as often as you like
 # (for example after every `git pull`).
 #
-#   ./install.sh               ~/.vimrc <- vimrc + tools.vim,  ~/.bashrc <- bashrc.sh
+#   ./install.sh               ~/.vimrc <- vimrc (pasted) + sources ~/.vim/tools.vim, ~/.vim/lsp.vim
+#                              ~/.bashrc <- bashrc.sh
 #                              ~/.zshrc <- zshrc.sh (only if zsh is your shell or ~/.zshrc exists)
 #   ./install.sh --all         also:      ~/.tmux.conf <- tmux.conf
 #   ./install.sh --no-tools    leave out tools.vim (colors only)
@@ -12,7 +13,8 @@
 #   ./install.sh --dry-run     show what would change, write nothing
 #
 # How it works: the repo's files are copied into a marked block inside each
-# target. Everything outside the block is left alone. Running again replaces
+# target, except tools.vim and lsp.vim, which are copied to ~/.vim/ and sourced
+# from the block. Everything outside the block is left alone. Running again replaces
 # the block with the current repo content. If a target changes, the old
 # version is saved next to it as <file>.bak. No network, no sudo.
 
@@ -30,7 +32,7 @@ for a in "$@"; do
     --no-lsp)    lsp=0 ;;
     --uninstall) uninstall=1 ;;
     --dry-run)   dry=1 ;;
-    -h|--help)   sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)   sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $a (try --help)" >&2; exit 2 ;;
   esac
 done
@@ -77,11 +79,31 @@ install_block() {
   rm -f "$tmp"
 }
 
+# The core vimrc is pasted into ~/.vimrc. tools.vim and lsp.vim are modules: each is copied
+# to ~/.vim/ and the block only sources it (a missing file is skipped silently)
 vim_files=("$REPO/vimrc")
-[ "$tools" -eq 1 ] && vim_files+=("$REPO/tools.vim")
-[ "$lsp" -eq 1 ] && vim_files+=("$REPO/vim/lsp.vim")
+install_copy() {                # install_copy SOURCE TARGET
+  if [ "$uninstall" -eq 1 ]; then
+    if [ -f "$2" ] && [ "$dry" -eq 0 ]; then rm -f "$2"; echo "removed    $2"
+    elif [ -f "$2" ]; then echo "would remove $2"; fi
+  elif [ -f "$2" ] && cmp -s "$1" "$2"; then echo "unchanged  $2"
+  elif [ "$dry" -eq 1 ]; then echo "would update $2"
+  else mkdir -p "$(dirname "$2")" && cp "$1" "$2" && echo "updated    $2"; fi
+}
+stub=$(mktemp "${TMPDIR:-/tmp}/cvim.XXXXXX") || exit 1
+for m in "tools:$REPO/tools.vim:$tools" "lsp:$REPO/vim/lsp.vim:$lsp"; do
+  IFS=: read -r name src on <<< "$m"
+  if [ "$on" -eq 1 ] || [ "$uninstall" -eq 1 ]; then
+    [ -f "$src" ] || { echo "missing source file: $src" >&2; rm -f "$stub"; exit 1; }
+    install_copy "$src" "$DEST/.vim/$name.vim" || exit 1
+  fi
+  [ "$on" -eq 1 ] && printf '%s\n' "\" module: $name.vim, copied to ~/.vim/$name.vim by install.sh" \
+    "if filereadable(expand('~/.vim/$name.vim'))" "  source ~/.vim/$name.vim" 'endif' >> "$stub"
+done
+[ -s "$stub" ] && vim_files+=("$stub")
 
 install_block "$DEST/.vimrc"   '"' "${vim_files[@]}" || exit 1
+rm -f "$stub"
 install_block "$DEST/.bashrc"  '#' "$REPO/bashrc.sh" || exit 1
 if [ -f "$DEST/.zshrc" ] || [ "${SHELL##*/}" = zsh ]; then
   install_block "$DEST/.zshrc"   '#' "$REPO/zshrc.sh" || exit 1

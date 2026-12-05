@@ -3,8 +3,8 @@
 "
 "  WHAT THIS FILE IS
 "    A Language Server Protocol client written from scratch in plain Vimscript.
-"    Paste it BELOW vimrc (and tools.vim if you use it) in ~/.vimrc, or let
-"    ./install.sh do it (install.sh --no-lsp leaves it out). vimrc and tools.vim work without it.
+"    Put it at ~/.vim/lsp.vim and source it BELOW vimrc (and tools.vim) in
+"    ~/.vimrc (or paste it there), or let ./install.sh do both (--no-lsp leaves it out). vimrc and tools.vim work without it.
 "    Type :LspKeys for the cheat sheet.
 "
 "    The design follows what yegappan/lsp and prabirshrestha/vim-lsp do (one
