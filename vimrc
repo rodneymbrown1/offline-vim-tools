@@ -258,6 +258,8 @@ function! s:StatusIns(ins) abort
   if !exists('g:cvim_theme') | return | endif
   let p = s:themes[g:cvim_theme]
   call s:H('StatusLine', p.mlfg, a:ins ? p.ins : p.ml, 'bold')
+  " file name in the statusline: neon so each split's file is easy to spot
+  call s:H('CvFile', p.bgmode ==# 'dark' ? '#00ffff' : '#b000b0', a:ins ? p.ins : p.ml, 'bold')
 endfunction
 
 function! s:Cycle(dir) abort
@@ -305,10 +307,22 @@ augroup cvim_ui
   autocmd BufWinEnter,WinEnter * if &buftype ==# '' | match CvTrail /\s\+\%#\@<!$/ | endif
 augroup END
 
+" netrw: drop the "Sorted by" / "Sort sequence" banner lines, keep the
+" directory and Quick Help (the banner has no option for this, so conceal them)
+function! s:NetrwBanner() abort
+  syntax match CvNetrwHide /^" Sort\(ed by\|\ sequence\).*$/ conceal
+  setlocal conceallevel=3 concealcursor=nvic
+endfunction
+augroup cvim_netrw
+  autocmd!
+  autocmd FileType netrw call s:NetrwBanner()
+  autocmd Syntax netrw call s:NetrwBanner()
+augroup END
+
 function! CvFt() abort
   return &filetype ==# '' ? 'no ft' : &filetype
 endfunction
-set statusline=\ %n\ \ %<%f\ %m%r%h%w%=%{CvFt()}\ \|\ %l:%c\ \|\ %p%%\
+set statusline=\ %n\ \ %<%#CvFile#%f%#StatusLine#\ %m%r%h%w%=%{CvFt()}\ \|\ %l:%c\ \|\ %p%%\
 
 " the theme: $CVIM_THEME (set by `theme` in bashrc.sh) wins, else the knob above
 call s:Apply($CVIM_THEME !=# '' && has_key(s:themes, $CVIM_THEME) ? $CVIM_THEME : s:default_theme)

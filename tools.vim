@@ -274,6 +274,8 @@ nnoremap <leader>d "_d
 xnoremap <leader>d "_d
 " Ctrl-C leaves insert mode like Esc (also ends visual-block inserts cleanly)
 inoremap <C-c> <Esc>
+" Ctrl-C in visual mode copies the selection (y also goes to the desktop clipboard)
+xnoremap <C-c> y
 " Ex mode is never what you wanted
 nnoremap Q <nop>
 " quickfix / location list walking
@@ -1047,7 +1049,7 @@ function! s:Keys() abort
     \ '           Space d        delete to black hole',
     \ '           Space s        replace word in file     Space x  chmod +x this file',
     \ '           / ? :s         matches stay lit; Space h clears them',
-    \ '           Ctrl-c         = Esc in insert          Q        disabled',
+    \ '           Ctrl-c         = Esc in insert, copy in visual     Q  disabled',
     \ '           Space R        re-source this file',
     \ ], '')
 endfunction
