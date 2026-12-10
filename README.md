@@ -1,5 +1,4 @@
-# compliant-vim
-
+# Offline Vim Tools
 Offline vim + tmux setup for machines where vim and tmux are all you have.
 
 `Space` = leader. Type `:Keys` in vim to see every key, `:LspKeys` for LSP keys.
